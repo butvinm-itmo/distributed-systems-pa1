@@ -8,77 +8,21 @@
 
 #include "common.h"
 #include "ipc.h"
-
-static FILE* pipes_log_fd;
-
-typedef struct {
-    int read_fd;
-    int write_fd;
-} Channel;
-
-typedef struct {
-    local_id id;
-    Channel* chs;
-    local_id nbr_count;
-} Worker;
-
-int init_duplex_channel(Channel* ch_0, Channel* ch_1) {
-    int fildes[2];
-
-    if (pipe(fildes) == -1) return -1;
-    ch_0->read_fd = fildes[0];
-    ch_1->write_fd = fildes[1];
-
-    if (pipe(fildes) == -1) return -1;
-    ch_1->read_fd = fildes[0];
-    ch_0->write_fd = fildes[1];
-
-    return 0;
-}
-
-void init_worker(Worker* self, local_id id, local_id nbr_count) {
-    self->id = id;
-    self->nbr_count = nbr_count;
-    self->chs = calloc(nbr_count + 1, sizeof(Channel));
-}
-
-void deinit_worker(Worker* self) {
-    for (local_id other_id = 0; other_id < self->nbr_count + 1; other_id++) {
-        close(self->chs[other_id].read_fd);
-        close(self->chs[other_id].write_fd);
-        fprintf(pipes_log_fd, "Close semi-duplex channel between processes %d and %d\n", self->id, other_id);
-    }
-    free(self->chs);
-}
-
-int init_workers(Worker* workers, local_id nbr_count) {
-    for (local_id self_id = 0; self_id < nbr_count + 1; self_id++) init_worker(&workers[self_id], self_id, nbr_count);
-
-    for (local_id self_id = 0; self_id < nbr_count + 1; self_id++) {
-        for (local_id other_id = self_id + 1; other_id < nbr_count + 1; other_id++) {
-            if (init_duplex_channel(&workers[self_id].chs[other_id], &workers[other_id].chs[self_id]) != 0) {
-                fprintf(stderr, "Failed to initialize a duplex channel between [%d] and [%d]: %s\n", self_id, other_id, strerror(errno));
-                return 1;
-            }
-            fprintf(pipes_log_fd, "Open duplex channel between processes %d and %d\n", self_id, other_id);
-        }
-    }
-    return 0;
-}
-
-int send(void* self, local_id dst, const Message* msg);
-
-int send_multicast(void* self, const Message* msg);
-
-int receive(void* self, local_id from, Message* msg);
-
-int receive_any(void* self, Message* msg);
+#include "worker.h"
 
 #define defer_return(r) \
     do {                \
         result = r;     \
         goto defer;     \
     } while (0)
+
+int run_worker(Worker* self) {
+    Message msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = STARTED, .s_local_time = 0 } };
+    if (send_multicast(self, &msg) != 0) {
+        // log error
+    }
+    return 0;
+}
 
 int arg_parse(int argc, char** argv) {
     if (argc != 3) {
@@ -104,18 +48,24 @@ int main(int argc, char** argv) {
     int workers_count = arg_parse(argc, argv);
     if (workers_count <= 0) return 1;
 
-    pipes_log_fd = fopen(pipes_log, "w");
+    FILE* pipes_log_fd = fopen(pipes_log, "w");
     if (pipes_log_fd == NULL) {
         fprintf(stderr, "Failed to open file %s: %s", pipes_log, strerror(errno));
         return 1;
     }
+    
+    FILE* events_log_fd = fopen(events_log, "w");
+    if (events_log_fd == NULL) {
+        fprintf(stderr, "Failed to open file %s: %s", events_log, strerror(errno));
+        return 1;
+    }
 
     workers = calloc(workers_count + 1, sizeof(Worker));
-    if (init_workers(workers, workers_count) != 0) defer_return(1);
+    if (init_workers(workers, workers_count, events_log_fd, pipes_log_fd) != 0) defer_return(1);
 
 defer:
     if (workers != NULL) {
-        for (local_id self_id = 0; self_id < workers_count + 1; self_id++) deinit_worker(&workers[self_id]);
+        for (local_id self_id = 0; self_id < workers_count + 1; self_id++) deinit_worker(&workers[self_id], pipes_log_fd);
         free(workers);
     }
     fclose(pipes_log_fd);
