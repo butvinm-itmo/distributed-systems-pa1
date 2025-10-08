@@ -1,5 +1,7 @@
 #include "ipc.h"
 #include "worker.h"
+#include <assert.h>
+#include <unistd.h>
 
 static const char* message_type_name[] = {
     [STARTED] = "STARTED",
@@ -15,13 +17,19 @@ static const char* message_type_name[] = {
 
 int send(void* self, local_id dst, const Message* msg) {
     Worker* s = self;
-    printf("send(%d, %d, %s)\n", s->id, dst, message_type_name[msg->s_header.s_type]);
+    assert((s->id != dst) && "Send to self");
+    size_t size = sizeof(msg->s_header) + msg->s_header.s_payload_len;
+    if (write(s->chs[dst].write_fd, msg, size) != size) return 1;
     return 0;
 }
 
 int send_multicast(void* self, const Message* msg) {
     Worker* s = self;
-    printf("send_multicast(%d, %s)\n", s->id, message_type_name[msg->s_header.s_type]);
+    for (worker_id nbr_id = 0; nbr_id < s->nbr_count + 1; nbr_id++) {
+        if (nbr_id == s->id) continue;
+        int result = send(self, nbr_id, msg);
+        if (result != 0) return result;
+    }
     return 0;
 }
 

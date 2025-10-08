@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <fcntl.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8,16 +9,30 @@
 
 #include "worker.h"
 
+int _set_non_block_fd(int fd, FILE* pipes_log) {
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags == -1) {
+        fprintf(pipes_log, "Failed to get fd controls: %s", strerror(errno));
+        return -1;
+    }
+    flags |= O_NONBLOCK;
+    if (fcntl(fd, F_SETFL, flags) == -1) {
+        fprintf(pipes_log, "Failed to set fd controls: %s", strerror(errno));
+        return -1;
+    }
+    return fd;
+}
+
 int init_duplex_channel(Channel* ch_0, Channel* ch_1, FILE* pipes_log) {
     int fildes[2];
 
     if (pipe(fildes) == -1) return -1;
-    ch_0->read_fd = fildes[0];
-    ch_1->write_fd = fildes[1];
+    ch_0->read_fd = _set_non_block_fd(fildes[0], pipes_log);
+    ch_1->write_fd = _set_non_block_fd(fildes[1], pipes_log);
 
     if (pipe(fildes) == -1) return -1;
-    ch_1->read_fd = fildes[0];
-    ch_0->write_fd = fildes[1];
+    ch_1->read_fd = _set_non_block_fd(fildes[0], pipes_log);
+    ch_0->write_fd = _set_non_block_fd(fildes[1], pipes_log);
 
     return 0;
 }
