@@ -46,6 +46,7 @@ void init_worker(Worker* s, worker_id id, worker_id nbr_count, FILE* events_log,
 
 void deinit_worker(Worker* s, FILE* pipes_log) {
     for (worker_id nbr_id = 0; nbr_id < s->nbr_count + 1; nbr_id++) {
+        if (nbr_id == s->id) continue;
         close(s->chs[nbr_id].read_fd);
         close(s->chs[nbr_id].write_fd);
         fprintf(pipes_log, "Close semi-duplex channel between processes %d and %d\n", s->id, nbr_id);
