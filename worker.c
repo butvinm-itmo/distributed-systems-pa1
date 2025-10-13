@@ -45,24 +45,26 @@ void init_worker(Worker* self, worker_id id, worker_id nbr_count, FILE* events_l
 }
 
 void deinit_worker(Worker* self, FILE* pipes_log) {
-    for (worker_id other_id = 0; other_id < self->nbr_count + 1; other_id++) {
-        close(self->chs[other_id].read_fd);
-        close(self->chs[other_id].write_fd);
-        fprintf(pipes_log, "Close semi-duplex channel between processes %d and %d\n", self->id, other_id);
+    for (worker_id nbr_id = 0; nbr_id < self->nbr_count + 1; nbr_id++) {
+        close(self->chs[nbr_id].read_fd);
+        close(self->chs[nbr_id].write_fd);
+        fprintf(pipes_log, "Close semi-duplex channel between processes %d and %d\n", self->id, nbr_id);
     }
     free(self->chs);
 }
 
 int init_workers(Worker* workers, worker_id nbr_count, FILE* events_log, FILE* pipes_log) {
     for (worker_id self_id = 0; self_id < nbr_count + 1; self_id++) init_worker(&workers[self_id], self_id, nbr_count, events_log, pipes_log);
-
+    
+    size_t n = 0;
     for (worker_id self_id = 0; self_id < nbr_count + 1; self_id++) {
-        for (worker_id other_id = self_id + 1; other_id < nbr_count + 1; other_id++) {
-            if (init_duplex_channel(&workers[self_id].chs[other_id], &workers[other_id].chs[self_id], pipes_log) != 0) {
-                fprintf(stderr, "Failed to initialize a duplex channel between [%d] and [%d]: %s\n", self_id, other_id, strerror(errno));
+        for (worker_id nbr_id = self_id + 1; nbr_id < nbr_count + 1; nbr_id++) {
+            if (init_duplex_channel(&workers[self_id].chs[nbr_id], &workers[nbr_id].chs[self_id], pipes_log) != 0) {
+                fprintf(stderr, "Failed to initialize a duplex channel between [%d] and [%d]: %s\n", self_id, nbr_id, strerror(errno));
                 return 1;
             }
-            fprintf(pipes_log, "Open duplex channel between processes %d and %d\n", self_id, other_id);
+            printf("n=%zu\n", n++);
+            fprintf(pipes_log, "Open duplex channel between processes %d and %d\n", self_id, nbr_id);
         }
     }
     return 0;

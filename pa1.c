@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "common.h"
@@ -17,16 +18,47 @@
         goto defer;     \
     } while (0)
 
-int run_worker(Worker* self) {
-    fprintf(self->events_log, log_started_fmt, self->id, getpid(), getppid());
+int run_worker(Worker* s) {
+    Message msg;
 
-    Message msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = STARTED, .s_local_time = 0 } };
-    if (send_multicast(self, &msg) != 0) {
-        fprintf(self->events_log, "Process %1d failed to multicast STARTED message\n", self->id);
+    fprintf(s->events_log, log_started_fmt, s->id, getpid(), getppid());
+    if (s->id == 1) sleep(1);
+    if (s->id == 3) sleep(4);
+    if (s->id == 5) sleep(1);
+
+    msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = STARTED, .s_local_time = s->id } };
+    if (send_multicast(s, &msg) != 0) {
+        fprintf(s->events_log, "Process %1d failed to multicast STARTED message\n", s->id);
         return 1;
     }
 
-    fprintf(self->events_log, log_done_fmt, self->id);
+    size_t recv_started = 0;
+    while (recv_started != s->nbr_count - 1) {
+        if (receive_any(s, &msg) != 0) {
+            fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
+            return 1;
+        }
+        if (msg.s_header.s_type == STARTED) recv_started++;
+    }
+    fprintf(s->events_log, log_received_all_started_fmt, s->id);
+
+    msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = DONE, .s_local_time = s->id } };
+    if (send_multicast(s, &msg) != 0) {
+        fprintf(s->events_log, "Process %1d failed to multicast DONE message\n", s->id);
+        return 1;
+    }
+    fprintf(s->events_log, log_done_fmt, s->id);
+
+    size_t recv_done = 0;
+    while (recv_done != s->nbr_count - 1) {
+        if (receive_any(s, &msg) != 0) {
+            fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
+            return 1;
+        }
+        if (msg.s_header.s_type == DONE) recv_done++;
+    }
+    fprintf(s->events_log, log_received_all_done_fmt, s->id);
+
     return 0;
 }
 
@@ -50,6 +82,8 @@ int arg_parse(int argc, char** argv) {
 int main(int argc, char** argv) {
     int result = 0;
     Worker* workers = NULL;
+    Worker* p;
+    Message msg;
 
     int workers_count = arg_parse(argc, argv);
     if (workers_count <= 0) return 1;
@@ -68,20 +102,45 @@ int main(int argc, char** argv) {
 
     workers = calloc(workers_count + 1, sizeof(Worker));
     if (init_workers(workers, workers_count, events_log_fd, pipes_log_fd) != 0) defer_return(1);
+    p = &workers[0];
 
-    for (worker_id self_id = PARENT_ID + 1; self_id < workers_count + 1; self_id++) {
-        switch (fork()) {
+    for (worker_id worker_id = PARENT_ID + 1; worker_id < workers_count + 1; worker_id++) {
+        int worker_pid = fork();
+        switch (worker_pid) {
         case -1: {
-            fprintf(stderr, "Failed to fork a new process for worker %d: %s\n", self_id, strerror(errno));
+            fprintf(stderr, "Failed to fork a new process for worker %d: %s\n", worker_id, strerror(errno));
             defer_return(2);
         } break;
         case 0: {
-            exit(run_worker(&workers[self_id]));
-        } break;
-        default: {
+            exit(run_worker(&workers[worker_id]));
         } break;
         }
     }
+
+    printf("Parent initialized all child processes\n");
+    size_t recv_started = 0;
+    while (recv_started != workers_count) {
+        printf("recv_started=%zu\n", recv_started);
+        if (receive_any(p, &msg) != 0) {
+            fprintf(p->events_log, "Process %1d failed to receive message\n", p->id);
+            return 1;
+        }
+        if (msg.s_header.s_type == STARTED) recv_started++;
+    }
+    fprintf(p->events_log, log_received_all_started_fmt, p->id);
+
+    size_t recv_done = 0;
+    while (recv_done != workers_count) {
+        printf("recv_done=%zu\n", recv_done);
+        if (receive_any(p, &msg) != 0) {
+            fprintf(p->events_log, "Process %1d failed to receive message\n", p->id);
+            return 1;
+        }
+        if (msg.s_header.s_type == DONE) recv_done++;
+    }
+    fprintf(p->events_log, log_received_all_done_fmt, p->id);
+
+    while (wait(NULL) > 0);
 
 defer:
     if (workers != NULL) {
