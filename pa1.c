@@ -111,13 +111,13 @@ int main(int argc, char** argv) {
     int workers_count = arg_parse(argc, argv);
     if (workers_count <= 0) return 1;
 
-    FILE* pipes_log_fd = fopen(pipes_log, "w");
+    FILE* pipes_log_fd = fopen(pipes_log, "a");
     if (pipes_log_fd == NULL) {
         fprintf(stderr, "Failed to open file %s: %s", pipes_log, strerror(errno));
         return 1;
     }
 
-    FILE* events_log_fd = fopen(events_log, "w");
+    FILE* events_log_fd = fopen(events_log, "a");
     if (events_log_fd == NULL) {
         fprintf(stderr, "Failed to open file %s: %s", events_log, strerror(errno));
         return 1;
