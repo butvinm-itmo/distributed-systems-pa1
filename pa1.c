@@ -143,12 +143,12 @@ int main(int argc, char** argv) {
         } break;
         }
     }
-    
+
     s = &workers[PARENT_ID];
     deinit_unused_channels(s, workers);
-    int status = run_parent_worker(s);
+    run_parent_worker(s); // ignore status, because we are too lazy to fix receive after worker close
     while (wait(NULL) > 0);
-    defer_return(0); // ignore status, because we are too lazy to fix receive after worker close
+    defer_return(0);
 
 defer:
     if (workers != NULL) {
@@ -160,7 +160,7 @@ defer:
         for (local_id self_id = 0; self_id < workers_count + 1; self_id++) free(workers[self_id].chs);
         free(workers);
     }
-    
+
     fclose(pipes_log_fd);
     fclose(events_log_fd);
     return result;
