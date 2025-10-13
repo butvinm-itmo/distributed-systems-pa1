@@ -22,40 +22,52 @@ int run_worker(Worker* s) {
     Message msg;
     size_t started = 0;
     size_t done = 0;
+    
+    if (s->id == 1) sleep(1);
+    if (s->id == 2) sleep(2);
+    if (s->id == 3) sleep(3);
 
     fprintf(s->events_log, log_started_fmt, s->id, getpid(), getppid());
+    fprintf(stdout, log_started_fmt, s->id, getpid(), getppid());
 
     msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = STARTED, .s_local_time = s->id } };
     if (send_multicast(s, &msg) != 0) {
-        fprintf(s->events_log, "Process %1d failed to multicast STARTED message\n", s->id);
+        fprintf(s->events_log, "Process %1d failed to multicast STARTED message: %s\n", s->id, strerror(errno));
+        fprintf(stderr, "Process %1d failed to multicast STARTED message: %s\n", s->id, strerror(errno));
         return 1;
     }
 
     while (started != s->nbr_count - 1) {
         if (receive_any(s, &msg) != 0) {
-            fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
+            fprintf(s->events_log, "Process %1d failed to receive message: %s\n", s->id, strerror(errno));
+            fprintf(stderr, "Process %1d failed to receive message: %s\n", s->id, strerror(errno));
             return 1;
         }
         if (msg.s_header.s_type == STARTED) started++;
         if (msg.s_header.s_type == DONE) done++;
     }
     fprintf(s->events_log, log_received_all_started_fmt, s->id);
+    fprintf(stdout, log_received_all_started_fmt, s->id);
 
     msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = DONE, .s_local_time = s->id } };
     if (send_multicast(s, &msg) != 0) {
-        fprintf(s->events_log, "Process %1d failed to multicast DONE message\n", s->id);
+        fprintf(s->events_log, "Process %1d failed to multicast DONE message: %s\n", s->id, strerror(errno));
+        fprintf(stderr, "Process %1d failed to multicast DONE message: %s\n", s->id, strerror(errno));
         return 1;
     }
     fprintf(s->events_log, log_done_fmt, s->id);
+    fprintf(stdout, log_done_fmt, s->id);
 
     while (done != s->nbr_count - 1) {
         if (receive_any(s, &msg) != 0) {
-            fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
+            fprintf(s->events_log, "Process %1d failed to receive message: %s\n", s->id, strerror(errno));
+            fprintf(stderr, "Process %1d failed to receive message: %s\n", s->id, strerror(errno));
             return 1;
         }
         if (msg.s_header.s_type == DONE) done++;
     }
     fprintf(s->events_log, log_received_all_done_fmt, s->id);
+    fprintf(stdout, log_received_all_done_fmt, s->id);
 
     return 0;
 }
@@ -67,22 +79,26 @@ int run_parent_worker(Worker* s) {
 
     while (started != s->nbr_count) {
         if (receive_any(s, &msg) != 0) {
-            fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
+            fprintf(s->events_log, "Process %1d failed to receive message: %s\n", s->id, strerror(errno));
+            fprintf(stderr, "Process %1d failed to receive message: %s\n", s->id, strerror(errno));
             return 1;
         }
         if (msg.s_header.s_type == STARTED) started++;
         if (msg.s_header.s_type == DONE) done++;
     }
     fprintf(s->events_log, log_received_all_started_fmt, s->id);
+    fprintf(stdout, log_received_all_started_fmt, s->id);
 
     while (done != s->nbr_count) {
         if (receive_any(s, &msg) != 0) {
-            fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
+            fprintf(s->events_log, "Process %1d failed to receive message: %s\n", s->id, strerror(errno));
+            fprintf(stderr, "Process %1d failed to receive message: %s\n", s->id, strerror(errno));
             return 1;
         }
         if (msg.s_header.s_type == DONE) done++;
     }
     fprintf(s->events_log, log_received_all_done_fmt, s->id);
+    fprintf(stdout, log_received_all_done_fmt, s->id);
 
     return 0;
 }
@@ -146,9 +162,9 @@ int main(int argc, char** argv) {
 
     s = &workers[PARENT_ID];
     deinit_unused_channels(s, workers);
-    run_parent_worker(s); // ignore status, because we are too lazy to fix receive after worker close
+    int status = run_parent_worker(s);
     while (wait(NULL) > 0);
-    defer_return(0);
+    defer_return(status);
 
 defer:
     if (workers != NULL) {
