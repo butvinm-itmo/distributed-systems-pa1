@@ -64,9 +64,7 @@ int receive_any(void* self, Message* msg) {
                 if (res != 0) return res;
 
                 return 0;
-            } else if (recv == 0) {
-                return -1;
-            } else if (errno == EAGAIN || errno == EINTR) {
+            } else if (recv == 0 || errno == EAGAIN || errno == EINTR) {
                 continue;
             } else {
                 return -1;
@@ -82,9 +80,7 @@ static int _read_all(int fd, char* buf, size_t size) {
         ssize_t recv = read(fd, buf + recv_total, size - recv_total);
         if (recv > 0) {
             recv_total += recv;
-        } else if (recv == 0) {
-            return -1;
-        } else if (errno == EAGAIN || errno == EINTR) {
+        } else if (recv == 0 || errno == EAGAIN || errno == EINTR) {
             continue;
         } else {
             return -1;
@@ -99,9 +95,7 @@ static int _write_all(int fd, const char* buf, size_t size) {
         ssize_t sent = write(fd, buf + sent_total, size - sent_total);
         if (sent > 0) {
             sent_total += sent;
-        } else if (sent == 0) {
-            return -1;
-        } else if (errno == EAGAIN || errno == EINTR) {
+        } else if (sent == 0 || errno == EAGAIN || errno == EINTR) {
             continue;
         } else {
             return -1;
