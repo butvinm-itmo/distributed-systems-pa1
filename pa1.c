@@ -24,9 +24,6 @@ int run_worker(Worker* s) {
     size_t done = 0;
 
     fprintf(s->events_log, log_started_fmt, s->id, getpid(), getppid());
-    if (s->id == 1) sleep(1);
-    if (s->id == 3) sleep(4);
-    if (s->id == 5) sleep(1);
 
     msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = STARTED, .s_local_time = s->id } };
     if (send_multicast(s, &msg) != 0) {
