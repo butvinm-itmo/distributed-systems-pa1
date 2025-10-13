@@ -135,7 +135,9 @@ int main(int argc, char** argv) {
             defer_return(2);
         } break;
         case 0: {
-            int status = run_worker(&workers[worker_id]);
+            Worker* s = &workers[worker_id];
+            deinit_unused_channels(s, workers);
+            int status = run_worker(s);
             defer_return(status);
         } break;
         }

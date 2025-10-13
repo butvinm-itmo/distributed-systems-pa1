@@ -37,6 +37,19 @@ int init_duplex_channel(Channel* ch_0, Channel* ch_1, FILE* pipes_log) {
     return 0;
 }
 
+void deinit_unused_channels(Worker* s, Worker* workers) {
+    for (worker_id nbr_id = 0; nbr_id < s->nbr_count + 1; nbr_id++) {
+        if (nbr_id == s->id) continue;
+        
+        Worker* nbr = &workers[nbr_id];
+        for (worker_id other_nbr_id = 0; other_nbr_id < s->nbr_count + 1; other_nbr_id++) {
+            if (other_nbr_id == s->id) continue;
+            close(nbr->chs[other_nbr_id].read_fd);
+            close(nbr->chs[other_nbr_id].write_fd);
+        }
+    }
+}
+
 void init_worker(Worker* s, worker_id id, worker_id nbr_count, FILE* events_log, FILE* pipes_log) {
     s->id = id;
     s->nbr_count = nbr_count;

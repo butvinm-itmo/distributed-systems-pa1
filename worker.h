@@ -21,9 +21,11 @@ typedef struct {
 
 int init_duplex_channel(Channel* ch_0, Channel* ch_1, FILE* pipes_log);
 
-void init_worker(Worker* self, worker_id id, worker_id nbr_count, FILE* events_log, FILE* pipes_log);
+void deinit_unused_channels(Worker* s, Worker* workers);
 
-void deinit_worker(Worker* self, FILE* pipes_log);
+void init_worker(Worker* s, worker_id id, worker_id nbr_count, FILE* events_log, FILE* pipes_log);
+
+void deinit_worker(Worker* s, FILE* pipes_log);
 
 int init_workers(Worker* workers, worker_id nbr_count, FILE* events_log, FILE* pipes_log);
 
