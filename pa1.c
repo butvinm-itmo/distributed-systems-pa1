@@ -20,6 +20,8 @@
 
 int run_worker(Worker* s) {
     Message msg;
+    size_t started = 0;
+    size_t done = 0;
 
     fprintf(s->events_log, log_started_fmt, s->id, getpid(), getppid());
     if (s->id == 1) sleep(1);
@@ -32,13 +34,13 @@ int run_worker(Worker* s) {
         return 1;
     }
 
-    size_t recv_started = 0;
-    while (recv_started != s->nbr_count - 1) {
+    while (started != s->nbr_count - 1) {
         if (receive_any(s, &msg) != 0) {
             fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
             return 1;
         }
-        if (msg.s_header.s_type == STARTED) recv_started++;
+        if (msg.s_header.s_type == STARTED) started++;
+        if (msg.s_header.s_type == DONE) done++;
     }
     fprintf(s->events_log, log_received_all_started_fmt, s->id);
 
@@ -49,13 +51,39 @@ int run_worker(Worker* s) {
     }
     fprintf(s->events_log, log_done_fmt, s->id);
 
-    size_t recv_done = 0;
-    while (recv_done != s->nbr_count - 1) {
+    while (done != s->nbr_count - 1) {
         if (receive_any(s, &msg) != 0) {
             fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
             return 1;
         }
-        if (msg.s_header.s_type == DONE) recv_done++;
+        if (msg.s_header.s_type == DONE) done++;
+    }
+    fprintf(s->events_log, log_received_all_done_fmt, s->id);
+
+    return 0;
+}
+
+int run_parent_worker(Worker* s) {
+    Message msg;
+    size_t started = 0;
+    size_t done = 0;
+
+    while (started != s->nbr_count) {
+        if (receive_any(s, &msg) != 0) {
+            fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
+            return 1;
+        }
+        if (msg.s_header.s_type == STARTED) started++;
+        if (msg.s_header.s_type == DONE) done++;
+    }
+    fprintf(s->events_log, log_received_all_started_fmt, s->id);
+
+    while (done != s->nbr_count) {
+        if (receive_any(s, &msg) != 0) {
+            fprintf(s->events_log, "Process %1d failed to receive message\n", s->id);
+            return 1;
+        }
+        if (msg.s_header.s_type == DONE) done++;
     }
     fprintf(s->events_log, log_received_all_done_fmt, s->id);
 
@@ -82,8 +110,6 @@ int arg_parse(int argc, char** argv) {
 int main(int argc, char** argv) {
     int result = 0;
     Worker* workers = NULL;
-    Worker* p;
-    Message msg;
 
     int workers_count = arg_parse(argc, argv);
     if (workers_count <= 0) return 1;
@@ -102,7 +128,6 @@ int main(int argc, char** argv) {
 
     workers = calloc(workers_count + 1, sizeof(Worker));
     if (init_workers(workers, workers_count, events_log_fd, pipes_log_fd) != 0) defer_return(1);
-    p = &workers[0];
     fflush(pipes_log_fd);
 
     for (worker_id worker_id = PARENT_ID + 1; worker_id < workers_count + 1; worker_id++) {
@@ -113,43 +138,22 @@ int main(int argc, char** argv) {
             defer_return(2);
         } break;
         case 0: {
-            fclose(pipes_log_fd);
-            exit(run_worker(&workers[worker_id]));
+            int status = run_worker(&workers[worker_id]);
+            defer_return(status);
         } break;
         }
     }
 
-    printf("Parent initialized all child processes\n");
-    size_t recv_started = 0;
-    while (recv_started != workers_count) {
-        printf("recv_started=%zu\n", recv_started);
-        if (receive_any(p, &msg) != 0) {
-            fprintf(p->events_log, "Process %1d failed to receive message\n", p->id);
-            return 1;
-        }
-        if (msg.s_header.s_type == STARTED) recv_started++;
-    }
-    fprintf(p->events_log, log_received_all_started_fmt, p->id);
-
-    size_t recv_done = 0;
-    while (recv_done != workers_count) {
-        printf("recv_done=%zu\n", recv_done);
-        if (receive_any(p, &msg) != 0) {
-            fprintf(p->events_log, "Process %1d failed to receive message\n", p->id);
-            return 1;
-        }
-        if (msg.s_header.s_type == DONE) recv_done++;
-    }
-    fprintf(p->events_log, log_received_all_done_fmt, p->id);
-
+    int status = run_parent_worker(&workers[PARENT_ID]);
     while (wait(NULL) > 0);
+    fclose(pipes_log_fd);
+    defer_return(status);
 
 defer:
     if (workers != NULL) {
         for (local_id self_id = 0; self_id < workers_count + 1; self_id++) deinit_worker(&workers[self_id], pipes_log_fd);
         free(workers);
     }
-    fclose(pipes_log_fd);
     fclose(events_log_fd);
     return result;
 }
