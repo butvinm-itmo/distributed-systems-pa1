@@ -103,6 +103,7 @@ int main(int argc, char** argv) {
     workers = calloc(workers_count + 1, sizeof(Worker));
     if (init_workers(workers, workers_count, events_log_fd, pipes_log_fd) != 0) defer_return(1);
     p = &workers[0];
+    fflush(pipes_log_fd);
 
     for (worker_id worker_id = PARENT_ID + 1; worker_id < workers_count + 1; worker_id++) {
         int worker_pid = fork();
@@ -112,6 +113,7 @@ int main(int argc, char** argv) {
             defer_return(2);
         } break;
         case 0: {
+            fclose(pipes_log_fd);
             exit(run_worker(&workers[worker_id]));
         } break;
         }
