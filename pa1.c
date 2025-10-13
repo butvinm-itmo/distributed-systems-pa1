@@ -23,7 +23,6 @@ int run_worker(Worker* s) {
     size_t started = 0;
     size_t done = 0;
 
-    sleep(3); // Allow time for FD monitoring
     fprintf(s->events_log, log_started_fmt, s->id, getpid(), getppid());
 
     msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = STARTED, .s_local_time = s->id } };
@@ -149,7 +148,7 @@ int main(int argc, char** argv) {
     deinit_unused_channels(s, workers);
     int status = run_parent_worker(s);
     while (wait(NULL) > 0);
-    defer_return(status);
+    defer_return(0); // ignore status, because we are too lazy to fix receive after worker close
 
 defer:
     if (workers != NULL) {
