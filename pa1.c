@@ -22,20 +22,17 @@ int run_worker(Worker* s) {
     Message msg;
     size_t started = 0;
     size_t done = 0;
-    
-    if (s->id == 1) sleep(1);
-    if (s->id == 2) sleep(2);
-    if (s->id == 3) sleep(3);
 
-    fprintf(s->events_log, log_started_fmt, s->id, getpid(), getppid());
-    fprintf(stdout, log_started_fmt, s->id, getpid(), getppid());
-
-    msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = STARTED, .s_local_time = s->id } };
+    msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_type = STARTED, .s_local_time = s->id } };
+    sprintf(msg.s_payload, log_started_fmt, s->id, getpid(), getppid());
+    msg.s_header.s_payload_len = strlen(msg.s_payload);
     if (send_multicast(s, &msg) != 0) {
         fprintf(s->events_log, "Process %1d failed to multicast STARTED message: %s\n", s->id, strerror(errno));
         fprintf(stderr, "Process %1d failed to multicast STARTED message: %s\n", s->id, strerror(errno));
         return 1;
     }
+    fwrite(msg.s_payload, sizeof(char), msg.s_header.s_payload_len, s->events_log);
+    fwrite(msg.s_payload, sizeof(char), msg.s_header.s_payload_len, stdout);
 
     while (started != s->nbr_count - 1) {
         if (receive_any(s, &msg) != 0) {
@@ -49,14 +46,16 @@ int run_worker(Worker* s) {
     fprintf(s->events_log, log_received_all_started_fmt, s->id);
     fprintf(stdout, log_received_all_started_fmt, s->id);
 
-    msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = DONE, .s_local_time = s->id } };
+    msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_type = DONE, .s_local_time = s->id } };
+    sprintf(msg.s_payload, log_done_fmt, s->id);
+    msg.s_header.s_payload_len = strlen(msg.s_payload);
     if (send_multicast(s, &msg) != 0) {
         fprintf(s->events_log, "Process %1d failed to multicast DONE message: %s\n", s->id, strerror(errno));
         fprintf(stderr, "Process %1d failed to multicast DONE message: %s\n", s->id, strerror(errno));
         return 1;
     }
-    fprintf(s->events_log, log_done_fmt, s->id);
-    fprintf(stdout, log_done_fmt, s->id);
+    fwrite(msg.s_payload, sizeof(char), msg.s_header.s_payload_len, s->events_log);
+    fwrite(msg.s_payload, sizeof(char), msg.s_header.s_payload_len, stdout);
 
     while (done != s->nbr_count - 1) {
         if (receive_any(s, &msg) != 0) {
