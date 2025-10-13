@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
 
     workers = calloc(workers_count + 1, sizeof(Worker));
     if (init_workers(workers, workers_count, events_log_fd, pipes_log_fd) != 0) defer_return(1);
-    fflush(pipes_log_fd);
+    fflush(pipes_log_fd); // flush to avoid writing the same buffer again from workers
 
     for (worker_id worker_id = PARENT_ID + 1; worker_id < workers_count + 1; worker_id++) {
         int worker_pid = fork();
@@ -146,7 +146,6 @@ int main(int argc, char** argv) {
 
     int status = run_parent_worker(&workers[PARENT_ID]);
     while (wait(NULL) > 0);
-    fclose(pipes_log_fd);
     defer_return(status);
 
 defer:
@@ -154,6 +153,7 @@ defer:
         for (local_id self_id = 0; self_id < workers_count + 1; self_id++) deinit_worker(&workers[self_id], pipes_log_fd);
         free(workers);
     }
+    fclose(pipes_log_fd);
     fclose(events_log_fd);
     return result;
 }
