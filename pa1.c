@@ -23,6 +23,7 @@ int run_worker(Worker* s) {
     size_t started = 0;
     size_t done = 0;
 
+    sleep(3); // Allow time for FD monitoring
     fprintf(s->events_log, log_started_fmt, s->id, getpid(), getppid());
 
     msg = (Message) { .s_header = { .s_magic = MESSAGE_MAGIC, .s_payload_len = 0, .s_type = STARTED, .s_local_time = s->id } };
@@ -107,6 +108,7 @@ int arg_parse(int argc, char** argv) {
 int main(int argc, char** argv) {
     int result = 0;
     Worker* workers = NULL;
+    Worker* s;
 
     int workers_count = arg_parse(argc, argv);
     if (workers_count <= 0) return 1;
@@ -135,23 +137,31 @@ int main(int argc, char** argv) {
             defer_return(2);
         } break;
         case 0: {
-            Worker* s = &workers[worker_id];
+            s = &workers[worker_id];
             deinit_unused_channels(s, workers);
             int status = run_worker(s);
             defer_return(status);
         } break;
         }
     }
-
-    int status = run_parent_worker(&workers[PARENT_ID]);
+    
+    s = &workers[PARENT_ID];
+    deinit_unused_channels(s, workers);
+    int status = run_parent_worker(s);
     while (wait(NULL) > 0);
     defer_return(status);
 
 defer:
     if (workers != NULL) {
-        for (local_id self_id = 0; self_id < workers_count + 1; self_id++) deinit_worker(&workers[self_id], pipes_log_fd);
+        for (worker_id nbr_id = 0; nbr_id < s->nbr_count + 1; nbr_id++) {
+            close(s->chs[nbr_id].read_fd);
+            close(s->chs[nbr_id].write_fd);
+            fprintf(pipes_log_fd, "Close semi-duplex channel between processes %d and %d\n", s->id, nbr_id);
+        }
+        for (local_id self_id = 0; self_id < workers_count + 1; self_id++) free(workers[self_id].chs);
         free(workers);
     }
+    
     fclose(pipes_log_fd);
     fclose(events_log_fd);
     return result;

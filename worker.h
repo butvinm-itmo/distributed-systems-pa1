@@ -25,8 +25,6 @@ void deinit_unused_channels(Worker* s, Worker* workers);
 
 void init_worker(Worker* s, worker_id id, worker_id nbr_count, FILE* events_log, FILE* pipes_log);
 
-void deinit_worker(Worker* s, FILE* pipes_log);
-
 int init_workers(Worker* workers, worker_id nbr_count, FILE* events_log, FILE* pipes_log);
 
 #endif // __IFMO_DISTRIBUTED_CLASS_WORKER__H

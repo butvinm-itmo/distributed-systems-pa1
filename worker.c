@@ -43,7 +43,6 @@ void deinit_unused_channels(Worker* s, Worker* workers) {
         
         Worker* nbr = &workers[nbr_id];
         for (worker_id other_nbr_id = 0; other_nbr_id < s->nbr_count + 1; other_nbr_id++) {
-            if (other_nbr_id == s->id) continue;
             close(nbr->chs[other_nbr_id].read_fd);
             close(nbr->chs[other_nbr_id].write_fd);
         }
